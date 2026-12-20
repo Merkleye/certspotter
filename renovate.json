@@ -1,0 +1,7 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "The org's inherited config covers everything else. This adds the one thing it cannot see: Containerfile's CERTSPOTTER_VERSION build arg, which customManagers:dockerfileVersions reads through the `# renovate:` comment above it."
+  ],
+  "extends": ["customManagers:dockerfileVersions"]
+}

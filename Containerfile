@@ -12,11 +12,13 @@ FROM golang:1.27-alpine AS build
 
 # Pin the version rather than tracking latest: this is the component that
 # decides whether a certificate is seen at all, so upgrades should be a
-# deliberate, reviewed change.
-ARG CERTSPOTTER_VERSION=v0.24.2
+# deliberate, reviewed change. Renovate proposes each release as its own PR
+# through the comment below (customManagers:dockerfileVersions, renovate.json).
+# renovate: datasource=go depName=software.sslmate.com/src/certspotter
+ARG CERTSPOTTER_VERSION=v0.26.4
 RUN go install software.sslmate.com/src/certspotter/cmd/certspotter@${CERTSPOTTER_VERSION}
 
-FROM alpine:3.24
+FROM alpine:3.25
 
 ARG OCI_VERSION=0.0.0
 ARG OCI_REVISION=unknown
