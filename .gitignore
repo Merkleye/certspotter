@@ -5,3 +5,6 @@ node_modules/
 # here, read back off the pushed image, and @semantic-release/github uploads
 # them to the Release.
 sbom/
+
+# bashcov's report from `mise run test`.
+/coverage/
