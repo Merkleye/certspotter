@@ -11,42 +11,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Unit tests, mise-driven: mise.toml's `test` task installs bats/bashcov
-  # and runs the bats suite with a 100% statement-coverage floor (see
-  # tests/coverage_report.sh) — see tests/*.bats. Every certspotter process
-  # and backend call is faked or mocked, so this never depends on a real
-  # certspotter binary or network access.
-  test:
-    name: Test (100% coverage floor)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: jdx/mise-action@3c2e0cf82a5b2e5249f0d3635a4d83d0ae861518 # v4.2.5
-
-      - name: Run tests
-        run: mise run test
-
-  # Same "container integrity" gate as merkleye/merkleye's container-build
-  # job — actually builds the Containerfile referenced from
-  # merkleye/merkleye's deploy/docker-compose.yml, rather than trusting that
-  # it merely parses.
   container-build:
-    name: Build certspotter
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Build certspotter
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: Containerfile
-          push: false
-          tags: certspotter:ci
-          cache-from: type=gha,scope=certspotter
-          cache-to: type=gha,mode=max,scope=certspotter
+    permissions:
+      contents: read
+    uses: Merkleye/github-templates/.github/workflows/container-ci.yml@main
+    with:
+      images: '[{"image":"certspotter","context":".","file":"Containerfile"}]'
