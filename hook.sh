@@ -26,24 +26,25 @@ if [ -n "${JSON_FILENAME:-}" ] && [ -r "${JSON_FILENAME:-}" ]; then
 fi
 
 # CERT_FILENAME is the PEM-encoded certificate certspotter wrote to disk for
-# this discovery. Forwarding it is what lets the backend serve GET
-# .../pem later; it costs nothing extra to read here since certspotter
-# already dropped the file for us.
+# this discovery. It is forwarded on every hit that has one, because the
+# backend needs the DER to know things about the certificate, not only to
+# keep it: whether it is a precertificate is read off its poison extension
+# (backend ADR-0057), and its key and signature algorithms -- post-quantum
+# certificate detection -- are classified from the same bytes. Neither fact
+# is in certspotter's environment, and both are wanted whatever the backend
+# keeps.
 #
-# Whether to bother is decided by ingest.retain_certificates in the backend's
-# own config.yaml, not a second setting here — config.yaml is the sole write
-# authority (DESIGN G-05), and a compose-level env var duplicating this would
-# just let the two drift. certspotter.WriteRetentionFlag drops a flag file
-# next to the watchlist on the same shared volume this container already
-# mounts read-only for that watchlist, so this hook checks for the file
-# instead of an env var. Missing file (retention off, or backend predates
-# this flag) means the same thing either way: don't send cert_pem.
+# Storage is still the backend's call alone: ingest.retain_certificates
+# decides whether the DER outlives the observation, and the backend drops it
+# when retention is off. This hook used to read that decision off a flag file
+# (/var/lib/merkleye/retain_certificates, written by
+# certspotter.WriteRetentionFlag onto the shared volume) and send nothing
+# without it -- which conflated what the backend stores with what it knows.
+# The flag is no longer read here; a backend that still writes it is
+# harmless. The cost is a few KB per hit on the internal hook listener, which
+# is never published (backend ADR-0043).
 cert_pem=""
-# /var/lib/merkleye is the fixed mount point of the "shared" volume in both
-# docker-compose.yml and docker-compose.local.yml — the same one this
-# container already reads its watchlist from.
-retain_flag="/var/lib/merkleye/retain_certificates"
-if [ -f "$retain_flag" ] && [ -n "${CERT_FILENAME:-}" ] && [ -r "${CERT_FILENAME:-}" ]; then
+if [ -n "${CERT_FILENAME:-}" ] && [ -r "${CERT_FILENAME:-}" ]; then
     cert_pem="$(base64 < "$CERT_FILENAME" | tr -d '\n')"
 fi
 

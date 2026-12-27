@@ -29,7 +29,7 @@ run_hook() {
     run_hook
     [ "$status" -eq 0 ]
     [ "$(curl_call_count)" -eq 1 ]
-    nth_curl_call 1 | grep -q "X-Merkleye-Hook-Secret: file-secret"
+    grep -q "X-Merkleye-Hook-Secret: file-secret" <<<"$(nth_curl_call 1)"
 }
 
 @test "hook.sh posts the shaped payload from certspotter's environment" {
@@ -97,11 +97,14 @@ run_hook() {
     [ "$(echo "$body" | jq -r '.dns_names')" = "[]" ]
 }
 
-@test "hook.sh forwards cert_pem when retention is enabled and CERT_FILENAME is readable" {
+# cert_pem is forwarded whatever the backend's retention flag says: the
+# backend reads the precertificate poison extension and classifies the key and
+# signature algorithms from the DER, and decides storage on its own side.
+
+@test "hook.sh forwards cert_pem when CERT_FILENAME is readable and the retain flag is absent" {
     export MERKLEYE_HOOK_URL="http://backend/internal/v1/observations"
     export MERKLEYE_HOOK_SECRET="testsecret"
-    retain_flag_setup
-    touch "$RETAIN_FLAG"
+    [ ! -e /var/lib/merkleye/retain_certificates ]
     cert_file="$BATS_TEST_TMPDIR/cert.pem"
     printf 'fake-pem-bytes' >"$cert_file"
     export CERT_FILENAME="$cert_file"
@@ -110,30 +113,38 @@ run_hook() {
     [ "$status" -eq 0 ]
     body="$(curl_call_body 1)"
     [ "$(echo "$body" | jq -r '.cert_pem')" = "$(base64 <"$cert_file" | tr -d '\n')" ]
-
-    retain_flag_teardown
 }
 
-@test "hook.sh omits cert_pem when retention is enabled but CERT_FILENAME is unset" {
+@test "hook.sh forwards cert_pem when CERT_FILENAME is readable and the retain flag is present" {
     export MERKLEYE_HOOK_URL="http://backend/internal/v1/observations"
     export MERKLEYE_HOOK_SECRET="testsecret"
     retain_flag_setup
     touch "$RETAIN_FLAG"
+    cert_file="$BATS_TEST_TMPDIR/cert.pem"
+    printf 'fake-pem-bytes' >"$cert_file"
+    export CERT_FILENAME="$cert_file"
+
+    run_hook
+    retain_flag_teardown
+    [ "$status" -eq 0 ]
+    body="$(curl_call_body 1)"
+    [ "$(echo "$body" | jq -r '.cert_pem')" = "$(base64 <"$cert_file" | tr -d '\n')" ]
+}
+
+@test "hook.sh sends an empty cert_pem when CERT_FILENAME is unset" {
+    export MERKLEYE_HOOK_URL="http://backend/internal/v1/observations"
+    export MERKLEYE_HOOK_SECRET="testsecret"
 
     run_hook
     [ "$status" -eq 0 ]
     body="$(curl_call_body 1)"
     [ "$(echo "$body" | jq -r '.cert_pem')" = "" ]
-
-    retain_flag_teardown
 }
 
-@test "hook.sh omits cert_pem when the retain flag is absent" {
+@test "hook.sh sends an empty cert_pem when CERT_FILENAME is unreadable" {
     export MERKLEYE_HOOK_URL="http://backend/internal/v1/observations"
     export MERKLEYE_HOOK_SECRET="testsecret"
-    cert_file="$BATS_TEST_TMPDIR/cert.pem"
-    printf 'fake-pem-bytes' >"$cert_file"
-    export CERT_FILENAME="$cert_file"
+    export CERT_FILENAME="$BATS_TEST_TMPDIR/does-not-exist.pem"
 
     run_hook
     [ "$status" -eq 0 ]
