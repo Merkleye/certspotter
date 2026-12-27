@@ -57,24 +57,33 @@ curl_call_body() {
     fi
 }
 
-# retain_flag_setup / retain_flag_teardown — hook.sh's cert_pem forwarding is
-# gated on a real, fixed filesystem path shared with the backend container
-# (see hook.sh's own comment on retain_flag), not an env var, so exercising
-# that branch means touching it directly. Created/removed per-test rather
-# than left behind, since it is outside the repo's own tree.
+# retain_flag_setup / retain_flag_teardown -- the backend still writes a
+# retention flag file at a real, fixed path on the volume it shares with this
+# container. hook.sh no longer reads it (cert_pem is forwarded whatever it
+# says), and the test that pins that down has to put the flag where a backend
+# would. Created/removed per-test rather than left behind, since it is
+# outside the repo's own tree.
 #
-# /var/lib is root-owned, so a plain `mkdir` only works when the test suite
-# itself runs as root (true in some sandboxes, false on GitHub Actions'
-# `runner` user) -- fall back to sudo, which that runner has passwordless,
-# and leave the directory world-writable so later touch/rm calls in the
-# test body (running as the same non-root user) don't each need sudo too.
+# /var/lib is root-owned, so a plain `mkdir` only works when the suite runs as
+# root (true in some sandboxes) or the directory already exists. On CI, whose
+# runner has passwordless sudo, fall back to `sudo -n`; anywhere else -- a
+# developer's laptop -- skip the test rather than reach for sudo. The
+# directory is left world-writable so later touch/rm calls in the test body
+# don't each need sudo too. Skipping costs no coverage: hook.sh has no branch
+# on the flag, and the flag-absent test runs everywhere.
 retain_flag_setup() {
     RETAIN_FLAG=/var/lib/merkleye/retain_certificates
-    if [ -d /var/lib/merkleye ]; then
+    if [ -d /var/lib/merkleye ] && [ -w /var/lib/merkleye ]; then
         return 0
     fi
-    mkdir -p /var/lib/merkleye 2>/dev/null || sudo mkdir -p /var/lib/merkleye
-    chmod 1777 /var/lib/merkleye 2>/dev/null || sudo chmod 1777 /var/lib/merkleye
+    if mkdir -p /var/lib/merkleye 2>/dev/null && chmod 1777 /var/lib/merkleye 2>/dev/null; then
+        return 0
+    fi
+    if [ -n "${CI:-}" ]; then
+        sudo -n mkdir -p /var/lib/merkleye && sudo -n chmod 1777 /var/lib/merkleye
+        return
+    fi
+    skip "needs write access to /var/lib/merkleye (run as root, or with CI set and passwordless sudo)"
 }
 
 retain_flag_teardown() {
