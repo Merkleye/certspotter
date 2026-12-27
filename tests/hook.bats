@@ -29,7 +29,7 @@ run_hook() {
     run_hook
     [ "$status" -eq 0 ]
     [ "$(curl_call_count)" -eq 1 ]
-    nth_curl_call 1 | grep -q "X-Merkleye-Hook-Secret: file-secret"
+    grep -q "X-Merkleye-Hook-Secret: file-secret" <<<"$(nth_curl_call 1)"
 }
 
 @test "hook.sh posts the shaped payload from certspotter's environment" {

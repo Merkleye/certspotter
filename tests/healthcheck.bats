@@ -54,7 +54,7 @@ run_healthcheck() {
     run_healthcheck
     [ "$status" -eq 0 ]
     [ "$(curl_call_count)" -ge 1 ]
-    nth_curl_call 1 | grep -q "X-Merkleye-Hook-Secret: testsecret"
+    grep -q "X-Merkleye-Hook-Secret: testsecret" <<<"$(nth_curl_call 1)"
 }
 
 @test "healthcheck.sh posts a heartbeat using MERKLEYE_HOOK_SECRET_FILE" {
@@ -64,7 +64,7 @@ run_healthcheck() {
     export MERKLEYE_HOOK_SECRET_FILE="$secret_file"
     run_healthcheck
     [ "$status" -eq 0 ]
-    nth_curl_call 1 | grep -q "X-Merkleye-Hook-Secret: file-secret"
+    grep -q "X-Merkleye-Hook-Secret: file-secret" <<<"$(nth_curl_call 1)"
 }
 
 @test "healthcheck.sh does not fail when the heartbeat POST fails" {
